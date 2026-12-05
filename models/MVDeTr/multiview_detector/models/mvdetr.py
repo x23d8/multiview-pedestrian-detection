@@ -7,6 +7,7 @@ import torchvision.transforms as T
 import kornia
 from kornia.geometry.transform import warp_perspective
 from multiview_detector.models.resnet import resnet18
+from multiview_detector.models.backbone_variants import apply_backbone
 from multiview_detector.utils.image_utils import img_color_denormalize, array2heatmap
 from multiview_detector.utils.projection import get_worldcoord_from_imgcoord_mat, project_2d_points
 from multiview_detector.models.conv_world_feat import ConvWorldFeat, DeformConvWorldFeat
@@ -74,8 +75,10 @@ def create_reference_map(dataset, n_points=4, downsample=2, visualize=False):
 
 class MVDeTr(nn.Module):
     def __init__(self, dataset, arch='resnet18', z=0, world_feat_arch='conv',
-                 bottleneck_dim=128, outfeat_dim=64, droupout=0.5):
+                 bottleneck_dim=128, outfeat_dim=64, droupout=0.5, backbone='orig'):
         super().__init__()
+        if arch != 'resnet18' and backbone != 'orig':
+            raise ValueError('backbone variants need --arch resnet18')
         self.Rimg_shape, self.Rworld_shape = dataset.Rimg_shape, dataset.Rworld_shape
         self.img_reduce = dataset.img_reduce
 
@@ -103,6 +106,7 @@ class MVDeTr(nn.Module):
         elif arch == 'resnet18':
             self.base = nn.Sequential(*list(resnet18(pretrained=True,
                                                      replace_stride_with_dilation=[False, True, True]).children())[:-2])
+            self.base = apply_backbone(self.base, backbone)
             base_dim = 512
         else:
             raise Exception('architecture currently support [vgg11, resnet18]')

@@ -106,15 +106,15 @@ def main(args):
 
     # model
     if args.variant == 'default':
-        model = DPerspTransDetector(train_set, args.arch, args.depth_scales)
+        model = DPerspTransDetector(train_set, args.arch, args.depth_scales, backbone=args.backbone)
     elif args.variant == 'per':
-        model = PerspTransDetector(train_set, args.arch)
+        model = PerspTransDetector(train_set, args.arch, backbone=args.backbone)
     elif args.variant == 'img_proj':
-        model = ImageProjVariant(train_set, args.arch)
+        model = ImageProjVariant(train_set, args.arch, backbone=args.backbone)
     elif args.variant == 'res_proj':
-        model = ResProjVariant(train_set, args.arch)
+        model = ResProjVariant(train_set, args.arch, backbone=args.backbone)
     elif args.variant == 'no_joint_conv':
-        model = NoJointConvVariant(train_set, args.arch)
+        model = NoJointConvVariant(train_set, args.arch, backbone=args.backbone)
     else:
         raise Exception('no support for this variant')
     if args.load is not None:
@@ -148,7 +148,8 @@ def main(args):
             loss_tag += '_posgaussian'
     logdir = args.logdir
     if logdir is None:
-        log_root = f'logs/{args.dataset}_frame/{drop_tag}/{loss_tag}/{args.variant}'
+        variant_tag = args.variant + ('' if args.backbone == 'orig' else f'_{args.backbone}')
+        log_root = f'logs/{args.dataset}_frame/{drop_tag}/{loss_tag}/{variant_tag}'
         logdir = f'{log_root}/{args.loginfo}' + datetime.datetime.today().strftime('%Y-%m-%d_%H-%M-%S') \
             if not args.resume else f'{log_root}/{args.resume}'
     if args.resume is None:
@@ -214,6 +215,10 @@ if __name__ == '__main__':
     parser.add_argument('--variant', type=str, default='default',
                         choices=['default', 'per', 'img_proj', 'res_proj', 'no_joint_conv'])
     parser.add_argument('--arch', type=str, default='resnet18', choices=['vgg11', 'resnet18'])
+    parser.add_argument('--backbone', type=str, default='orig',
+                        choices=['orig', 'l4nodil', 's16', 'l3', 'l3s16'],
+                        help='ResNet-18 trunk: orig = original stride-8 dilated trunk (default); faster '
+                             'variants are described in multiview_detector/models/backbone_variants.py')
     parser.add_argument('-d', '--dataset', type=str, default='wildtrack', choices=['wildtrack', 'multiviewx', 'wavetrack'])
     parser.add_argument('-j', '--num_workers', type=int, default=4)
     parser.add_argument('-b', '--batch_size', type=int, default=1, metavar='N',

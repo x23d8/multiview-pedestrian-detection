@@ -8,14 +8,17 @@ from torchvision.models.alexnet import alexnet
 from torchvision.models.vgg import vgg11
 from torchvision.models.mobilenet import mobilenet_v2
 from multiview_detector.models.resnet import resnet18, resnet50
+from multiview_detector.models.backbone_variants import apply_backbone
 from PIL import Image
 import matplotlib.pyplot as plt
 import cv2
 
 
 class ImageProjVariant(nn.Module):
-    def __init__(self, dataset, arch='resnet18'):
+    def __init__(self, dataset, arch='resnet18', backbone='orig'):
         super().__init__()
+        if arch != 'resnet18' and backbone != 'orig':
+            raise ValueError('backbone variants need --arch resnet18')
         self.num_cam = dataset.num_cam
         self.img_shape, self.reducedgrid_shape = dataset.img_shape, dataset.reducedgrid_shape
         imgcoord2worldgrid_matrices = self.get_imgcoord2worldgrid_matrices(dataset.base.intrinsic_matrices,
@@ -43,6 +46,7 @@ class ImageProjVariant(nn.Module):
         elif arch == 'resnet18':
             base = nn.Sequential(*list(resnet18(replace_stride_with_dilation=[False, True, True],
                                                 in_channels=3 * self.num_cam + 2).children())[:-2])
+            base = apply_backbone(base, backbone)
             split = 7
             self.base_pt1 = base[:split].to('cuda:0')
             self.base_pt2 = base[split:].to('cuda:0')

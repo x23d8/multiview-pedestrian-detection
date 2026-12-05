@@ -1,6 +1,7 @@
 # Hướng dẫn chạy thực nghiệm
 
-5 mô hình: **MVDet**, **MVDeTr**, **SHOT**, **EarlyBird**, **TrackTacular**.
+5 mô hình: **MVDet**, **MVDeTr**, **SHOT**, **EarlyBird**, **TrackTacular**, cộng **BEVNet** (detector của realtime
+demo, mục 9). Mỗi mô hình có thêm các biến thể backbone tuỳ chọn (mục 10); mặc định `orig` là kiến trúc gốc.
 Mọi lệnh bên dưới chạy bằng bash (Linux / Git Bash), bắt đầu từ thư mục `original/`.
 
 ## 0. Cài môi trường (Kaggle / server GPU thuê / PC có GPU)
@@ -8,13 +9,13 @@ Mọi lệnh bên dưới chạy bằng bash (Linux / Git Bash), bắt đầu t�
 Mỗi model có một venv riêng do [uv](https://docs.astral.sh/uv/) quản lý. Quy trình giống nhau trên mọi máy:
 
 ```bash
-bash setup_env.sh mvdet          # hoặc nhiều model: mvdet mvdetr shot earlybird tracktacular tools | all
+bash setup_env.sh mvdet          # hoặc nhiều model: mvdet mvdetr shot earlybird tracktacular bevnet tools | all
 bash run.sh mvdet <tham số>      # chạy main.py của model bằng đúng venv đó (tự cd vào thư mục model)
 ```
 
 | venv | Dùng cho |
 |---|---|
-| `mvdet`, `mvdetr`, `shot`, `earlybird`, `tracktacular` | train / test từng mô hình |
+| `mvdet`, `mvdetr`, `shot`, `earlybird`, `tracktacular`, `bevnet` | train / test từng mô hình |
 | `tools` | `data_tools/` (tạo nhãn drop, pseudo cache bằng YOLO) |
 
 `setup_env.sh` tự làm:
@@ -271,3 +272,54 @@ Chi tiết quy ước:
 pseudo on/off), epoch, seed, lưu weight. Các ô sau tự lấy mã, cài venv, chuẩn bị dataset, sinh nhãn drop và pseudo cache,
 chạy `run_experiments.sh --collect`, rồi gom log.txt / test / weight / config và bảng `summary.csv` vào
 `/kaggle/working/output`. Cần Internet + GPU; mã phải có thay đổi WaveTrack (push nhánh hoặc attach làm dataset).
+Ô đầu cũng chọn biến thể backbone cho từng model (`BACKBONES`) và tham số BEVNet (`BEVNET_*`).
+
+## 9. BEVNet (detector của realtime demo)
+
+`models/BEVNet`: ResNet-18 → chiếu `grid_sample` từng camera lên lưới BEV theo calibration → gộp mean/max qua các camera
+→ head dilated → heatmap người (focal loss kiểu CenterNet), kèm head foot/head trên ảnh từng camera (`--aux_view 1`).
+Mô hình, hình học camera và định dạng checkpoint giống hệt `MVPD_Demo` (cùng tên tham số), nên checkpoint train ở đây
+chạy thẳng trong demo.
+
+```bash
+bash run.sh bevnet -d wavetrack --data_path $WT                                   # backbone gốc
+bash run.sh bevnet -d wavetrack --data_path $WT --backbone l3 \
+    --init /path/MVPD_Demo/checkpoints/wavetrack_best.pt --multiscale 0.667,0.8,0.875,1   # biến thể nhanh, fine-tune
+bash run_experiments.sh --models bevnet --backbones orig,l3 --drops 0,45 --losses orig -- --init /path/wavetrack_best.pt
+```
+
+- Split và nhãn drop như các model khác (`--drop_ratio`, `--drop_mode`); chỉ có loss `orig` (focal), không pseudo-label.
+- Test in `moda: …%, modp: …%, precision: …%, recall: …%` (ghép Hungarian trong 0.5 m trên split test).
+- Lưu `logs/<dataset>/<drop>/focal/<backbone>/<thời gian>/bevnet_<dataset>[_<backbone>].pt`: copy vào
+  `MVPD_Demo/checkpoints`. Demo đọc biến thể backbone (`model_config.backbone`) và dataset của checkpoint.
+- `--init` nạp mọi tensor khớp tên + kích thước (vd. biến thể `l3` lấy stem/layer1-3 và head từ checkpoint gốc; chỉ
+  `reduce` và `aux_head` khởi tạo mới). `--multiscale` train với các kích thước ảnh nhỏ hơn mà demo cho chọn.
+
+## 10. Biến thể backbone
+
+`orig` (mặc định) giữ nguyên kiến trúc gốc: lệnh train và tag không đổi. Các biến thể khác là run riêng, tag thêm
+`-<tên>` sau tên model (vd. `wildtrack_mvdet-l3_full_orig_nopl`).
+
+| Model | Tham số | Biến thể |
+|---|---|---|
+| MVDet, MVDeTr, SHOT, BEVNet | `--backbone` | `l4nodil`, `s16`, `l3`, `l3s16` |
+| EarlyBird, TrackTacular | `--model.encoder_name` (`run_experiments.sh --backbones`) | `res34`, `res50`, `res101`, `effb0`, `effb4`, `swint` (= `swin_t`) |
+
+Biến thể trunk ResNet-18 (thời gian backbone, 5 camera 960×544, FP16):
+
+| Tên | Thay đổi | Thời gian |
+|---|---|---|
+| `orig` | layer3 dilation 2 + layer4 dilation 4, stride 8 | ~64 ms |
+| `l4nodil` | layer4 stride 2, không dilation (stride 16) | ~35 ms |
+| `s16` | layer3 stride 2, layer4 dilation 2 (stride 16) | ~27 ms |
+| `l3` | bỏ layer4, stride 8 | ~28 ms |
+| `l3s16` | bỏ layer4, stride 16 | ~18 ms |
+
+Với MVDet/MVDeTr/SHOT (`multiview_detector/models/backbone_variants.py`), đầu ra của biến thể vẫn là 512 kênh ở đúng
+kích thước stride 8 của bản gốc (stride 16 được nội suy lên; bỏ layer4 thì thêm conv 1×1 256→512), nên mọi lớp sau
+backbone giữ nguyên. Trọng số ImageNet của các layer còn lại vẫn được dùng. BEVNet dùng trực tiếp 256 kênh của layer3.
+
+```bash
+bash run.sh mvdet -d wildtrack --data_path $WT --loss mse --backbone l3
+bash run_experiments.sh --models mvdet,shot,earlybird --backbones orig,l3,res34   # tổ hợp không hợp lệ tự bỏ qua
+```

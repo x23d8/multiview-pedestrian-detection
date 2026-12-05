@@ -2,7 +2,7 @@
 # Cài venv cho từng model (mỗi model 1 venv riêng), dùng được trên Kaggle, server GPU thuê, PC có GPU.
 #   bash setup_env.sh mvdet                 # 1 model
 #   bash setup_env.sh mvdet shot earlybird  # nhiều model
-#   bash setup_env.sh all                   # mvdet mvdetr shot earlybird tracktacular tools
+#   bash setup_env.sh all                   # mvdet mvdetr shot earlybird tracktacular bevnet tools
 # uv tự tải Python (envs/common.sh) nên không phụ thuộc Python có sẵn trên máy.
 # torch được chọn theo driver + GPU; các gói còn lại cài đúng version trong envs/lock/<model>.txt.
 #

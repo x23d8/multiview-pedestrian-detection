@@ -11,6 +11,7 @@ MODELS = {
     'shot': ('models/shot', 'main.py'),
     'earlybird': ('models/EarlyBird/EarlyBird', 'main.py'),
     'tracktacular': ('models/TrackTacular/WorldTrack', 'world_track.py'),
+    'bevnet': ('models/BEVNet', 'main.py'),
     'tools': ('data_tools', 'generate_pseudo_cache.py'),
 }
 

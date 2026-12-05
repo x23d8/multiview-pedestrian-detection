@@ -1,0 +1,6 @@
+# BEVNet (detector của realtime demo). torch/torchvision do setup_env.sh cài riêng theo GPU, không khai báo ở đây.
+numpy==1.24.4
+opencv-python-headless==4.10.0.84
+scipy==1.14.1
+# giữ pkg_resources/distutils shim cho các thư viện cũ
+setuptools==75.8.0

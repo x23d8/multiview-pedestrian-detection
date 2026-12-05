@@ -3,7 +3,7 @@
 PYTHON_VERSION=3.11
 TORCH_VERSION=2.7.1
 TORCHVISION_VERSION=0.22.1
-MODELS=(mvdet mvdetr shot earlybird tracktacular tools)
+MODELS=(mvdet mvdetr shot earlybird tracktacular bevnet tools)
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
@@ -26,6 +26,7 @@ model_dir() {
         shot) echo models/shot ;;
         earlybird) echo models/EarlyBird/EarlyBird ;;
         tracktacular) echo models/TrackTacular/WorldTrack ;;
+        bevnet) echo models/BEVNet ;;
         tools) echo . ;;
         *) return 1 ;;
     esac

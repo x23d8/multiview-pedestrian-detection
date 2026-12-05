@@ -8,7 +8,7 @@ source ./common.sh
 mkdir -p lock
 tmp=$(mktemp)
 printf 'torch==%s\ntorchvision==%s\n' "$TORCH_VERSION" "$TORCHVISION_VERSION" > "$tmp"
-models=("$@"); [ ${#models[@]} -eq 0 ] && models=(mvdet mvdetr shot earlybird tracktacular tools)
+models=("$@"); [ ${#models[@]} -eq 0 ] && models=(mvdet mvdetr shot earlybird tracktacular bevnet tools)
 for m in "${models[@]}"; do
     echo "[lock] $m"
     uv pip compile "$m.txt" "$tmp" -q -o "lock/$m.txt" \

@@ -141,6 +141,8 @@ def main(args):
         if args.pseudo_positive_region == 'gaussian':
             loss_tag += '_posgaussian'
     log_root = f'logs/{args.dataset}/{drop_tag}/{loss_tag}'
+    if args.backbone != 'orig':
+        log_root += f'/{args.backbone}'
     if args.resume is None:
         logdir = f'{log_root}/{"debug_" if is_debug else ""}{"SS_" if args.semi_supervised else ""}' \
                  f'{"aug_" if args.augmentation else ""}{args.world_feat}_lr{args.lr}_baseR{args.base_lr_ratio}_' \
@@ -163,7 +165,8 @@ def main(args):
 
     # model
     model = MVDeTr(train_set, args.arch, world_feat_arch=args.world_feat,
-                   bottleneck_dim=args.bottleneck_dim, outfeat_dim=args.outfeat_dim, droupout=args.dropout).cuda()
+                   bottleneck_dim=args.bottleneck_dim, outfeat_dim=args.outfeat_dim, droupout=args.dropout,
+                   backbone=args.backbone).cuda()
 
     param_dicts = [{"params": [p for n, p in model.named_parameters() if 'base' not in n and p.requires_grad], },
                    {"params": [p for n, p in model.named_parameters() if 'base' in n and p.requires_grad],
@@ -226,6 +229,10 @@ if __name__ == '__main__':
     parser.add_argument('--alpha', type=float, default=1.0, help='ratio for per view loss')
     parser.add_argument('--use_mse', type=str2bool, default=False)
     parser.add_argument('--arch', type=str, default='resnet18', choices=['vgg11', 'resnet18', 'mobilenet'])
+    parser.add_argument('--backbone', type=str, default='orig',
+                        choices=['orig', 'l4nodil', 's16', 'l3', 'l3s16'],
+                        help='ResNet-18 trunk: orig = original stride-8 dilated trunk (default); faster '
+                             'variants are described in multiview_detector/models/backbone_variants.py')
     parser.add_argument('-d', '--dataset', type=str, default='wildtrack', choices=['wildtrack', 'multiviewx', 'wavetrack'])
     parser.add_argument('--data_path', type=str, default=None, help='Dataset root (default ~/Data/<dataset>)')
     parser.add_argument('-j', '--num_workers', type=int, default=4)
