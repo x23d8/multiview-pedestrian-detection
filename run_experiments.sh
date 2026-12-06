@@ -6,18 +6,21 @@
 #   bash run_experiments.sh --drop-mode frame --pseudo on --data-path /data/Wildtrack
 #   bash run_experiments.sh --dry-run                         # chỉ in lệnh
 #   bash run_experiments.sh --models mvdet,bevnet --backbones orig,l3   # thêm biến thể backbone
+#   bash run_experiments.sh --models mvdet --backbones l3 --channels 512,128   # MVDet giảm tham số
 #
 # Tên loss: orig = loss gốc (MVDet/SHOT: mse, MVDeTr/EarlyBird/TrackTacular: focal); aabl = `brl` trong code.
 # drop 0 = full supervised. Pseudo-label vẫn chạy được ở drop 0 (dùng làm một điều kiện đối chứng).
 # Backbone: orig = kiến trúc gốc (lệnh train y như trước, tag không đổi); biến thể khác thêm "-<tên>" vào tên model
 # trong tag, vd. wildtrack_mvdet-l3_full_orig_nopl. bevnet (detector của realtime demo) chỉ có loss orig (focal),
-# không pseudo-label.
+# không pseudo-label. Kênh MVDet (--channels, --feat_ch của MVDet): 512 = gốc; giá trị khác thêm "-c<N>" vào tên
+# model trong tag, vd. wavetrack_mvdet-l3-c128_full_orig_nopl.
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 ALL_MODELS=(mvdet mvdetr shot earlybird tracktacular bevnet)
 MODELS=(mvdet mvdetr shot earlybird tracktacular)
 BACKBONES=(orig)
+CHANNELS=(512)             # MVDet: số kênh chiếu xuống mặt đất + độ rộng map_classifier; 512 = gốc
 # biến thể trunk ResNet-18 (MVDet, MVDeTr, SHOT, BEVNet: --backbone) | encoder (EarlyBird, TrackTacular:
 # --model.encoder_name; swint = swin_t). orig = kiến trúc gốc của từng model.
 RESNET_BACKBONES=(orig l4nodil s16 l3 l3s16)
@@ -50,6 +53,8 @@ Tuỳ chọn:
   --models a,b,..      mvdet,mvdetr,shot,earlybird,tracktacular,bevnet (mặc định: 5 model đầu)
   --backbones a,b,..   orig (mặc định) | mvdet/mvdetr/shot/bevnet: l4nodil,s16,l3,l3s16
                        | earlybird/tracktacular: res34,res50,res101,effb0,effb4,swint; tổ hợp không hợp lệ bị bỏ qua
+  --channels a,b,..    MVDet: số kênh đặc trưng (--feat_ch), 512 = gốc (mặc định); vd. 256, 128 giảm tham số.
+                       Model khác chỉ chạy 512
   --drops 0,20,45,60   mức drop; 0 = full supervised
   --losses orig,aabl   orig = loss gốc của model, aabl = brl
   --pseudo off|on|both tắt / bật / chạy cả hai
@@ -81,6 +86,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --models) csv MODELS "$2"; shift 2 ;;
         --backbones) csv BACKBONES "$2"; shift 2 ;;
+        --channels) csv CHANNELS "$2"; shift 2 ;;
         --drops) csv DROPS "$2"; shift 2 ;;
         --losses) csv LOSSES "$2"; shift 2 ;;
         --pseudo) PSEUDO=$2; shift 2 ;;
@@ -115,6 +121,7 @@ for d in "${DROPS[@]}"; do [[ $d =~ ^(0|20|45|60)$ ]] || die "drop phải là 0/
 for b in "${BACKBONES[@]}"; do
     [[ " ${RESNET_BACKBONES[*]} ${ENCODER_BACKBONES[*]} " == *" $b "* ]] || die "backbone không hợp lệ: $b"
 done
+for c in "${CHANNELS[@]}"; do [[ $c =~ ^[1-9][0-9]*$ ]] || die "--channels phải là số nguyên dương, nhận $c"; done
 for l in "${LOSSES[@]}"; do [[ $l == orig || $l == aabl ]] || die "loss phải là orig hoặc aabl, nhận $l"; done
 [[ $PSEUDO =~ ^(off|on|both)$ ]] || die "--pseudo phải là off|on|both"
 [[ $DROP_MODE =~ ^(instance|frame)$ ]] || die "--drop-mode phải là instance|frame"
@@ -202,8 +209,8 @@ backbone_ok() { # model backbone -> 0 nếu model có biến thể này
     esac
 }
 
-build_cmd() { # model drop loss pseudo(0/1) backbone -> CMD
-    local m=$1 d=$2 l=$3 pl=$4 bb=${5:-orig} loss
+build_cmd() { # model drop loss pseudo(0/1) backbone channels -> CMD
+    local m=$1 d=$2 l=$3 pl=$4 bb=${5:-orig} ch=${6:-512} loss
     CMD=()
     CUR_LOSS=
     case $m in
@@ -229,6 +236,7 @@ build_cmd() { # model drop loss pseudo(0/1) backbone -> CMD
             [ -n "$EPOCHS" ] && CMD+=(--epochs "$EPOCHS")
             [ -n "$SEED" ] && CMD+=(--seed "$SEED")
             [ "$bb" != orig ] && CMD+=(--backbone "$bb")
+            [ "$ch" != 512 ] && CMD+=(--feat_ch "$ch")
             ;;
         earlybird|tracktacular)
             if [ "$l" = aabl ]; then loss=brl; else loss=focal; fi
@@ -270,7 +278,7 @@ model_rel() {
 # gom artifact của 1 run vào $COLLECT/<tag>: lệnh, console, log.txt/test.txt/weight (MVDet, MVDeTr, SHOT)
 # hoặc các lightning_logs/version_N mới (EarlyBird, TrackTacular: gồm cả version do bước test tạo ra)
 collect_run() {
-    local m=$1 tag=$2 marker=$3 wd=$4 before=$5 d=$6 loss=$7 pl=$8 bb=${9:-orig} dest="$COLLECT/$tag" f src v p want_pl=False
+    local m=$1 tag=$2 marker=$3 wd=$4 before=$5 d=$6 loss=$7 pl=$8 bb=${9:-orig} ch=${10:-512} dest="$COLLECT/$tag" f src v p want_pl=False
     mkdir -p "$dest"
     cp -f "$OUT/runs/$STAMP.$tag.log" "$dest/console.log" 2>/dev/null
     { printf '%q ' bash run.sh "$m" "${CMD[@]}"; echo; } > "$dest/command.txt"
@@ -286,6 +294,7 @@ collect_run() {
             # log.txt của các run song song: nhận đúng run này qua dict Settings in ở đầu file
             grep -qF "'drop_ratio': $d," "$f" && grep -qF "'loss': '$loss'" "$f" \
                 && grep -qF "'use_pseudo_labels': $want_pl" "$f" && grep -qF "'backbone': '$bb'" "$f" || continue
+            [ "$m" = mvdet ] && ! grep -qF "'feat_ch': $ch," "$f" && continue
             src=$(dirname "$f")
             cp -r "$src" "$dest/$(basename "$src")"
             rm -rf "$dest/$(basename "$src")/scripts"   # bản copy mã nguồn do main.py tạo
@@ -312,7 +321,9 @@ total=0; failed=0
 for m in "${MODELS[@]}"; do
  for bb in "${BACKBONES[@]}"; do
   if ! backbone_ok "$m" "$bb"; then log "bỏ qua: $m không có backbone $bb"; continue; fi
-  mtag=$m; [ "$bb" != orig ] && mtag="$m-$bb"
+  for ch in "${CHANNELS[@]}"; do
+  if [ "$ch" != 512 ] && [ "$m" != mvdet ]; then log "bỏ qua: --channels $ch chỉ áp dụng cho mvdet ($m)"; continue; fi
+  mtag=$m; [ "$bb" != orig ] && mtag="$m-$bb"; [ "$ch" != 512 ] && mtag="$mtag-c$ch"
   for d in "${DROPS[@]}"; do
     for l in "${LOSSES[@]}"; do
       for pl in "${pl_values[@]}"; do
@@ -325,7 +336,7 @@ for m in "${MODELS[@]}"; do
             log "đã xong, bỏ qua: $tag"; continue
         fi
         RUN_DIR=$OUT/lightning/$tag
-        build_cmd "$m" "$d" "$l" "$pl" "$bb"
+        build_cmd "$m" "$d" "$l" "$pl" "$bb" "$ch"
         total=$((total+1))
         log "=== $tag ==="
         t0=$(date +%s); status=ok
@@ -355,12 +366,13 @@ for m in "${MODELS[@]}"; do
                 echo "$tag -> $ver" >> "$OUT/versions.txt"
             fi
         fi
-        [ -n "$COLLECT" ] && collect_run "$m" "$tag" "$marker" "$wd" "$before" "$d" "${CUR_LOSS:-}" "$pl" "$bb"
+        [ -n "$COLLECT" ] && collect_run "$m" "$tag" "$marker" "$wd" "$before" "$d" "${CUR_LOSS:-}" "$pl" "$bb" "$ch"
         [ "$status" = ok ] && touch "$OUT/done/$tag" || failed=$((failed+1))
         echo -e "$tag\t$status\t$(( $(date +%s) - t0 ))" >> "$SUMMARY"
         log "$tag: $status"
       done
     done
+  done
   done
  done
 done

@@ -99,8 +99,10 @@ def main(args):
                                               num_workers=args.num_workers, pin_memory=True)
 
     # model
+    if args.feat_ch != 512 and args.variant != 'default':
+        raise ValueError('--feat_ch needs --variant default')
     if args.variant == 'default':
-        model = PerspTransDetector(train_set, args.arch, backbone=args.backbone)
+        model = PerspTransDetector(train_set, args.arch, backbone=args.backbone, feat_ch=args.feat_ch)
     elif args.variant == 'img_proj':
         model = ImageProjVariant(train_set, args.arch, backbone=args.backbone)
     elif args.variant == 'res_proj':
@@ -136,6 +138,7 @@ def main(args):
         if args.pseudo_positive_region == 'gaussian':
             loss_tag += '_posgaussian'
     variant_tag = args.variant + ('' if args.backbone == 'orig' else f'_{args.backbone}')
+    variant_tag += '' if args.feat_ch == 512 else f'_c{args.feat_ch}'
     logdir = f'logs/{args.dataset}_frame/{drop_tag}/{loss_tag}/{variant_tag}/' + datetime.datetime.today().strftime('%Y-%m-%d_%H-%M-%S') \
         if not args.resume else f'logs/{args.dataset}_frame/{drop_tag}/{loss_tag}/{variant_tag}/{args.resume}'
     if args.resume is None:
@@ -148,6 +151,8 @@ def main(args):
         sys.stdout = Logger(os.path.join(logdir, 'log.txt'), )
     print('Settings:')
     print(vars(args))
+    print(f'parameters: {sum(p.numel() for p in model.parameters()) / 1e6:.2f}M '
+          f'(map_classifier {sum(p.numel() for p in model.map_classifier.parameters()) / 1e6:.2f}M)')
 
     # draw curve
     x_epoch = []
@@ -202,6 +207,9 @@ if __name__ == '__main__':
                         choices=['orig', 'l4nodil', 's16', 'l3', 'l3s16'],
                         help='ResNet-18 trunk: orig = original stride-8 dilated trunk (default); faster '
                              'variants are described in multiview_detector/models/backbone_variants.py')
+    parser.add_argument('--feat_ch', type=int, default=512,
+                        help='channels projected to the ground plane and width of map_classifier; 512 = original. '
+                             'Fewer channels shrink the model (map_classifier holds most weights), e.g. 256 or 128')
     parser.add_argument('-d', '--dataset', type=str, default='wildtrack', choices=['wildtrack', 'multiviewx', 'wavetrack'])
     parser.add_argument('--data_path', type=str, default=None, help='Dataset root')
     parser.add_argument('-j', '--num_workers', type=int, default=4)

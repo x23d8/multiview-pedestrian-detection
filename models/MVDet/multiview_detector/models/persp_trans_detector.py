@@ -12,7 +12,10 @@ import matplotlib.pyplot as plt
 
 
 class PerspTransDetector(nn.Module):
-    def __init__(self, dataset, arch='resnet18', backbone='orig'):
+    def __init__(self, dataset, arch='resnet18', backbone='orig', feat_ch=512):
+        """feat_ch < 512 shrinks the model: a 1x1 conv reduces the trunk's 512 channels to feat_ch before the
+        ground projection, and map_classifier is feat_ch wide. Its first conv takes feat_ch * num_cam + 2 inputs,
+        so it holds most of the weights. feat_ch = 512 is the original architecture (same parameter names)."""
         super().__init__()
         if arch != 'resnet18' and backbone != 'orig':
             raise ValueError('backbone variants need --arch resnet18')
@@ -49,13 +52,18 @@ class PerspTransDetector(nn.Module):
             out_channel = 512
         else:
             raise Exception('architecture currently support [vgg11, resnet18]')
+        if feat_ch != out_channel:
+            self.feat_reduce = nn.Sequential(nn.Conv2d(out_channel, feat_ch, 1), nn.ReLU()).to('cuda:0')
+        else:
+            self.feat_reduce = None
+        out_channel, map_ch = feat_ch, feat_ch
         # 2.5cm -> 0.5m: 20x
         self.img_classifier = nn.Sequential(nn.Conv2d(out_channel, 64, 1), nn.ReLU(),
                                             nn.Conv2d(64, 2, 1, bias=False)).to('cuda:0')
-        self.map_classifier = nn.Sequential(nn.Conv2d(out_channel * self.num_cam + 2, 512, 3, padding=1), nn.ReLU(),
+        self.map_classifier = nn.Sequential(nn.Conv2d(out_channel * self.num_cam + 2, map_ch, 3, padding=1), nn.ReLU(),
                                             # nn.Conv2d(512, 512, 5, 1, 2), nn.ReLU(),
-                                            nn.Conv2d(512, 512, 3, padding=2, dilation=2), nn.ReLU(),
-                                            nn.Conv2d(512, 1, 3, padding=4, dilation=4, bias=False)).to('cuda:0')
+                                            nn.Conv2d(map_ch, map_ch, 3, padding=2, dilation=2), nn.ReLU(),
+                                            nn.Conv2d(map_ch, 1, 3, padding=4, dilation=4, bias=False)).to('cuda:0')
         pass
 
     def forward(self, imgs, visualize=False):
@@ -66,6 +74,8 @@ class PerspTransDetector(nn.Module):
         for cam in range(self.num_cam):
             img_feature = self.base_pt1(imgs[:, cam].to('cuda:0'))
             img_feature = self.base_pt2(img_feature.to('cuda:0'))
+            if self.feat_reduce is not None:
+                img_feature = self.feat_reduce(img_feature)  # before the upsample: it then moves fewer channels
             img_feature = F.interpolate(img_feature, self.upsample_shape, mode='bilinear')
             img_res = self.img_classifier(img_feature.to('cuda:0'))
             imgs_result.append(img_res)
