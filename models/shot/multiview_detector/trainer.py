@@ -175,7 +175,7 @@ class PerspectiveTrainer(BaseTrainer):
 
         moda = 0
         if res_fpath is not None:
-            all_res_list = torch.cat(all_res_list, dim=0)
+            all_res_list = torch.cat(all_res_list, dim=0) if all_res_list else torch.empty((0, 4))
             np.savetxt(os.path.abspath(os.path.dirname(res_fpath)) + '/all_res.txt', all_res_list.numpy(), '%.8f')
             res_list = []
             for frame in np.unique(all_res_list[:, 0]):
@@ -187,7 +187,9 @@ class PerspectiveTrainer(BaseTrainer):
             np.savetxt(res_fpath, res_list, '%d')
 
             recall, precision, moda, modp = matlab_eval(os.path.abspath(res_fpath), os.path.abspath(gt_fpath),
-                                                        data_loader.dataset.base.__name__)
+                                                        data_loader.dataset.base.__name__,
+                                                        frame_ids=list(data_loader.dataset.map_gt)
+                                                        if data_loader.dataset.split == 'val' else None)
             print('moda: {:.1f}%, modp: {:.1f}%, precision: {:.1f}%, recall: {:.1f}%'.
                   format(moda, modp, precision, recall))
 

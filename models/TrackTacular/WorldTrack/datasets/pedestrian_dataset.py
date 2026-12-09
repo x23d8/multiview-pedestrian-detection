@@ -28,6 +28,8 @@ class PedestrianDataset(VisionDataset):
             pseudo_conf_threshold=0.5,
             pseudo_sigma_m=0.15,
             pseudo_suppress_radius_m=0.0,
+            val_ratio=0.0,
+            split=None,
     ):
         super().__init__(base.root)
         self.base = base
@@ -37,6 +39,12 @@ class PedestrianDataset(VisionDataset):
         self.img_shape = base.img_shape
         self.worldgrid_shape = base.worldgrid_shape
         self.is_train = is_train
+        if not 0 <= val_ratio < 1:
+            raise ValueError('val_ratio must be in [0, 1)')
+        split = split or ('train' if is_train else 'test')
+        if split not in ('train', 'val', 'test') or (split == 'val' and val_ratio == 0):
+            raise ValueError('split must be train, val (with val_ratio > 0), or test')
+        self.split = split
         self.bounds = bounds
         self.resolution = resolution
         self.data_aug_conf = {'final_dim': final_dim, 'resize_lim': resize_lim}
@@ -81,10 +89,11 @@ class PedestrianDataset(VisionDataset):
             assert_cube=False)
 
         train_ratio = getattr(base, 'train_ratio', 0.9)  # WaveTrack sets 0.8
-        if self.is_train:
-            frame_range = range(0, int(self.num_frame * train_ratio))
-        else:
-            frame_range = range(int(self.num_frame * train_ratio), self.num_frame)
+        train_end = int(self.num_frame * train_ratio)
+        val_start = int(train_end * (1 - val_ratio))
+        frame_range = (range(0, val_start) if split == 'train' else
+                       range(val_start, train_end) if split == 'val' else
+                       range(train_end, self.num_frame))
 
         self.img_fpaths = self.base.get_image_fpaths(frame_range)
         self.world_gt = {}

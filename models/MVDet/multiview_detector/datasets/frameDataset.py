@@ -14,10 +14,25 @@ class frameDataset(VisionDataset):
     def __init__(self, base, train=True, transform=ToTensor(), target_transform=ToTensor(),
                  reID=False, grid_reduce=4, img_reduce=4, train_ratio=None, force_download=True,
                  drop_ratio=0, drop_mode='instance', pseudo_cache=None, pseudo_conf_threshold=0.5,
-                 pseudo_sigma_m=0.1 * (20 / 4) ** 0.5, pseudo_suppress_radius_m=0.0):
+                 pseudo_sigma_m=0.1 * (20 / 4) ** 0.5, pseudo_suppress_radius_m=0.0,
+                 val_ratio=0.0, split=None):
         super().__init__(base.root, transform=transform, target_transform=target_transform)
         if train_ratio is None:
             train_ratio = getattr(base, 'train_ratio', 0.9)  # WaveTrack sets 0.8
+        if not 0 <= val_ratio < 1:
+            raise ValueError('val_ratio must be in [0, 1)')
+        split = split or ('train' if train else 'test')
+        if split not in ('train', 'val', 'test') or (split == 'val' and val_ratio == 0):
+            raise ValueError('split must be train, val (with val_ratio > 0), or test')
+        train_end = int(base.num_frame * train_ratio)
+        val_start = int(train_end * (1 - val_ratio))
+        if split == 'train':
+            frame_range = range(0, val_start)
+        elif split == 'val':
+            frame_range = range(val_start, train_end)
+        else:
+            frame_range = range(train_end, base.num_frame)
+        self.split = split
 
         map_sigma, map_kernel_size = 20 / grid_reduce, 20
         img_sigma, img_kernel_size = 10 / img_reduce, 10
@@ -33,7 +48,7 @@ class frameDataset(VisionDataset):
         self.pseudo_conf_threshold = float(pseudo_conf_threshold)
         self.pseudo_sigma_m = float(pseudo_sigma_m)
         self.pseudo_suppress_radius_m = float(pseudo_suppress_radius_m)
-        if pseudo_cache:
+        if pseudo_cache and split == 'train':
             with open(pseudo_cache, 'r') as cache_file:
                 cache_data = json.load(cache_file)
             cache_dataset = cache_data.get('dataset')
@@ -44,8 +59,8 @@ class frameDataset(VisionDataset):
                 raise ValueError("Pseudo cache must contain a 'detections' object keyed by frame and camera")
 
         self.unlabeled_frames = set()
-        self.frame_pseudo = bool(train and drop_mode == 'frame' and drop_ratio > 0 and pseudo_cache)
-        if drop_ratio > 0:
+        self.frame_pseudo = bool(split == 'train' and drop_mode == 'frame' and drop_ratio > 0 and pseudo_cache)
+        if drop_ratio > 0 and split == 'train':
             drop_tag = int(drop_ratio)  # 20.0 -> drop_20 (not drop_20.0)
             # instance: drop_XX (people dropped per frame); frame: frame_drop_XX (dropped frames have no JSON)
             drop_prefix = 'frame_drop' if drop_mode == 'frame' else 'drop'
@@ -56,11 +71,6 @@ class frameDataset(VisionDataset):
             self.anno_dir = os.path.join(self.root, 'annotations_positions')
         if not os.path.isdir(self.anno_dir):
             raise FileNotFoundError(f'Annotation directory not found: {self.anno_dir}')
-
-        if train:
-            frame_range = range(0, int(self.num_frame * train_ratio))
-        else:
-            frame_range = range(int(self.num_frame * train_ratio), self.num_frame)
 
         self.img_fpaths = self.base.get_image_fpaths(frame_range)
         self.map_gt = {}

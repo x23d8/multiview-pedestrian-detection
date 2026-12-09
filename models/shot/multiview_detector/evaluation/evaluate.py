@@ -4,7 +4,10 @@ import torch
 # from multiview_detector.utils.nms import nms
 
 
-def matlab_eval(res_fpath, gt_fpath, dataset='wildtrack'):
+def matlab_eval(res_fpath, gt_fpath, dataset='wildtrack', frame_ids=None):
+    if frame_ids is not None:
+        from multiview_detector.evaluation.pyeval.evaluateDetection import evaluateDetection_py
+        return evaluateDetection_py(res_fpath, gt_fpath, dataset, frame_ids=frame_ids)
     # MATLAB devkit when available, otherwise the python port (same metrics, same return order)
     try:
         import matlab.engine

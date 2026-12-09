@@ -18,7 +18,10 @@ import numpy as np
 #     return recall, precision, moda, modp
 
 
-def evaluate(res_fpath, gt_fpath, dataset='wildtrack'):
+def evaluate(res_fpath, gt_fpath, dataset='wildtrack', frame_ids=None):
+    if frame_ids is not None:
+        from multiview_detector.evaluation.pyeval.evaluateDetection import evaluateDetection_py
+        return evaluateDetection_py(res_fpath, gt_fpath, dataset, frame_ids=frame_ids)
     try:
         import matlab.engine
 

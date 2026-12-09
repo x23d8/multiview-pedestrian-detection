@@ -195,7 +195,9 @@ class PerspectiveTrainer(BaseTrainer):
             np.savetxt(res_fpath, res_list, '%d')
             recall, precision, moda, modp = evaluate(os.path.abspath(res_fpath),
                                                      os.path.abspath(dataloader.dataset.gt_fpath),
-                                                     dataloader.dataset.base.__name__)
+                                                     dataloader.dataset.base.__name__,
+                                                     frame_ids=list(dataloader.dataset.world_gt)
+                                                     if dataloader.dataset.split == 'val' else None)
             print(f'moda: {moda:.1f}%, modp: {modp:.1f}%, prec: {precision:.1f}%, recall: {recall:.1f}%')
         else:
             moda = 0

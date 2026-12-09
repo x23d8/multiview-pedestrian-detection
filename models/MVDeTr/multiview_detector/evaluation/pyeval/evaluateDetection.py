@@ -3,7 +3,7 @@ import numpy as np
 from multiview_detector.evaluation.pyeval.CLEAR_MOD_HUN import CLEAR_MOD_HUN
 
 
-def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
+def evaluateDetection_py(res_fpath, gt_fpath, dataset_name, frame_ids=None):
     """
     This is simply the python translation of a MATLAB　Evaluation tool used to evaluate detection result created by P. Dollar.
     Translated by Zicheng Duan
@@ -51,7 +51,7 @@ def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
 
     gtRaw = np.loadtxt(gt_fpath)
     detRaw = np.loadtxt(res_fpath)
-    frames = np.unique(detRaw[:, 0]) if detRaw.size else np.zeros(0)
+    frames = np.asarray(frame_ids) if frame_ids is not None else (np.unique(detRaw[:, 0]) if detRaw.size else np.zeros(0))
     frame_ctr = 0
     gt_flag = True
     det_flag = True

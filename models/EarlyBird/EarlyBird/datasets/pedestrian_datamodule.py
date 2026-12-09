@@ -24,6 +24,8 @@ class PedestrianDataModule(pl.LightningDataModule):
             pseudo_conf_threshold: float = 0.5,
             pseudo_sigma_m: float = 0.15,
             pseudo_suppress_radius_m: float = 0.0,
+            val_ratio: float = 0.0,
+            eval_split: str = 'test',
     ):
         super().__init__()
         self.data_dir = data_dir
@@ -43,6 +45,11 @@ class PedestrianDataModule(pl.LightningDataModule):
         self.pseudo_conf_threshold = pseudo_conf_threshold
         self.pseudo_sigma_m = pseudo_sigma_m  # matches the 0.15 m GT kernel
         self.pseudo_suppress_radius_m = pseudo_suppress_radius_m
+        if not 0 <= val_ratio < 1 or (eval_split == 'val' and val_ratio == 0):
+            raise ValueError('val_ratio must be in [0, 1), and positive when eval_split=val')
+        if eval_split not in ('val', 'test'):
+            raise ValueError('eval_split must be val or test')
+        self.val_ratio, self.eval_split = val_ratio, eval_split
         self.dataset = os.path.basename(self.data_dir)
 
         self.data_predict = None
@@ -72,6 +79,7 @@ class PedestrianDataModule(pl.LightningDataModule):
                 pseudo_conf_threshold=self.pseudo_conf_threshold,
                 pseudo_sigma_m=self.pseudo_sigma_m,
                 pseudo_suppress_radius_m=self.pseudo_suppress_radius_m,
+                val_ratio=self.val_ratio,
             )
         if stage == 'fit' or stage == 'validate':
             self.data_val = PedestrianDataset(
@@ -79,13 +87,17 @@ class PedestrianDataModule(pl.LightningDataModule):
                 is_train=False,
                 resolution=self.resolution,
                 bounds=self.bounds,
+                val_ratio=self.val_ratio,
+                split='val' if self.val_ratio else 'test',
             )
         if stage == 'test':
             self.data_test = PedestrianDataset(
                 base,
                 is_train=False,
                 resolution=self.resolution,
-                bounds=self.bounds
+                bounds=self.bounds,
+                val_ratio=self.val_ratio,
+                split=self.eval_split,
             )
         if stage == 'predict':
             self.data_predict = PedestrianDataset(

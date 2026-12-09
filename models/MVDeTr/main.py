@@ -100,7 +100,7 @@ def main(args):
                              img_reduce=args.img_reduce, world_kernel_size=args.world_kernel_size,
                              img_kernel_size=args.img_kernel_size, semi_supervised=args.semi_supervised,
                              dropout=args.dropcam, augmentation=args.augmentation, drop_ratio=args.drop_ratio,
-                             drop_mode=args.drop_mode,
+                             drop_mode=args.drop_mode, val_ratio=args.val_ratio,
                              pseudo_cache=args.pseudo_cache if args.use_pseudo_labels else None,
                              pseudo_conf_threshold=args.pseudo_conf_threshold,
                              pseudo_sigma_m=args.pseudo_sigma_m,
@@ -108,7 +108,7 @@ def main(args):
     test_set = frameDataset(base, train=False, world_reduce=args.world_reduce,
                             img_reduce=args.img_reduce, world_kernel_size=args.world_kernel_size,
                             img_kernel_size=args.img_kernel_size, drop_ratio=args.drop_ratio,
-                            drop_mode=args.drop_mode)
+                            drop_mode=args.drop_mode, val_ratio=args.val_ratio, split=args.eval_split)
 
     def seed_worker(worker_id):
         worker_seed = torch.initial_seed() % 2 ** 32
@@ -235,6 +235,10 @@ if __name__ == '__main__':
                              'variants are described in multiview_detector/models/backbone_variants.py')
     parser.add_argument('-d', '--dataset', type=str, default='wildtrack', choices=['wildtrack', 'multiviewx', 'wavetrack'])
     parser.add_argument('--data_path', type=str, default=None, help='Dataset root (default ~/Data/<dataset>)')
+    parser.add_argument('--val_ratio', type=float, default=0.0,
+                        help='fraction of the original training split reserved for validation')
+    parser.add_argument('--eval_split', choices=['val', 'test'], default='test',
+                        help='split used for evaluation after each epoch (val requires --val_ratio > 0)')
     parser.add_argument('-j', '--num_workers', type=int, default=4)
     parser.add_argument('-b', '--batch_size', type=int, default=1, help='input batch size for training')
     parser.add_argument('--dropout', type=float, default=0.0)

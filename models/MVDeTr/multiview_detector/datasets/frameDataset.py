@@ -53,10 +53,22 @@ class frameDataset(VisionDataset):
                  world_kernel_size=10, img_kernel_size=10,
                  train_ratio=None, top_k=100, force_download=True,
                  semi_supervised=0.0, dropout=0.0, augmentation=False, drop_ratio=0, drop_mode='instance',
-                 pseudo_cache=None, pseudo_conf_threshold=0.5, pseudo_sigma_m=0.25, pseudo_suppress_radius_m=0.0):
+                 pseudo_cache=None, pseudo_conf_threshold=0.5, pseudo_sigma_m=0.25, pseudo_suppress_radius_m=0.0,
+                 val_ratio=0.0, split=None):
         super().__init__(base.root)
         if train_ratio is None:
             train_ratio = getattr(base, 'train_ratio', 0.9)  # WaveTrack sets 0.8
+        if not 0 <= val_ratio < 1:
+            raise ValueError('val_ratio must be in [0, 1)')
+        split = split or ('train' if train else 'test')
+        if split not in ('train', 'val', 'test') or (split == 'val' and val_ratio == 0):
+            raise ValueError('split must be train, val (with val_ratio > 0), or test')
+        train_end = int(base.num_frame * train_ratio)
+        val_start = int(train_end * (1 - val_ratio))
+        frame_range = (range(0, val_start) if split == 'train' else
+                       range(val_start, train_end) if split == 'val' else
+                       range(train_end, base.num_frame))
+        self.split = split
 
         self.base = base
         self.num_cam, self.num_frame = base.num_cam, base.num_frame
@@ -80,7 +92,7 @@ class frameDataset(VisionDataset):
         self.pseudo_conf_threshold = float(pseudo_conf_threshold)
         self.pseudo_sigma_m = float(pseudo_sigma_m)
         self.pseudo_suppress_radius_m = float(pseudo_suppress_radius_m)
-        if pseudo_cache and train:
+        if pseudo_cache and split == 'train':
             with open(pseudo_cache, 'r') as cache_file:
                 cache_data = json.load(cache_file)
             cache_dataset = cache_data.get('dataset')
@@ -93,8 +105,8 @@ class frameDataset(VisionDataset):
         # training labels can come from drop_annotations/drop_XX (instance) or frame_drop_XX (frame);
         # prepare_gt() always uses full annotations
         self.unlabeled_frames = set()
-        self.frame_pseudo = bool(train and drop_mode == 'frame' and drop_ratio > 0 and pseudo_cache)
-        if drop_ratio > 0:
+        self.frame_pseudo = bool(split == 'train' and drop_mode == 'frame' and drop_ratio > 0 and pseudo_cache)
+        if drop_ratio > 0 and split == 'train':
             drop_prefix = 'frame_drop' if drop_mode == 'frame' else 'drop'
             self.anno_dir = os.path.join(self.root, 'drop_annotations', f'{drop_prefix}_{int(drop_ratio)}',
                                          'annotations_positions')
@@ -102,11 +114,6 @@ class frameDataset(VisionDataset):
             self.anno_dir = os.path.join(self.root, 'annotations_positions')
         if not os.path.isdir(self.anno_dir):
             raise FileNotFoundError(f'Annotation directory not found: {self.anno_dir}')
-
-        if train:
-            frame_range = range(0, int(self.num_frame * train_ratio))
-        else:
-            frame_range = range(int(self.num_frame * train_ratio), self.num_frame)
 
         self.world_from_img, self.img_from_world = self.get_world_imgs_trans()
         world_masks = torch.ones([self.num_cam, 1] + self.worldgrid_shape)

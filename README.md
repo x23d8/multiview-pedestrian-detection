@@ -90,6 +90,20 @@ bash run.sh tools data_tools/generate_pseudo_cache.py --dataset wildtrack --data
 
 ## 3. Biến dùng chung
 
+### Chọn ngưỡng AABL bằng validation
+
+Giữ nguyên mốc test hiện có (Wildtrack/MultiviewX: 10% cuối; WaveTrack: 20% cuối). `--val-ratio 0.1` lấy 10% **trong phần train cũ** làm validation theo thứ tự thời gian. Train dùng phần đầu; validation và test đọc nhãn đầy đủ, không đọc nhãn drop hoặc pseudo cache. Dùng validation MODA để chọn `tau_conf` và `tau_pos`, sau đó chạy lại cấu hình đã chọn với toàn bộ train và báo cáo test **một lần**.
+
+```bash
+python data_tools/tune_aabl_validation.py --dataset wildtrack --model mvdetr \
+  --data-path ./Data/Wildtrack --drop 60 --val-ratio 0.1 \
+  --tau-conf 0.3 0.4 0.5 --tau-pos 0.05 0.1 0.2 --gpu 0
+```
+
+Script chạy lưới kết hợp hai ngưỡng, ghi MODA/MODP từng điểm và lựa chọn theo MODA vào `validation_tuning/wildtrack_mvdetr/summary.json`. Có `--dry-run` để xem lệnh, `--output` để đổi thư mục kết quả, `--epochs` và `--seed` nếu cần. Cần dataset và nhãn drop đã chuẩn bị như mục 2. Script chỉ đánh giá validation; nếu ngắt giữa chừng, chạy lại cùng lệnh sẽ bỏ qua các điểm đã có kết quả.
+
+Khi đã chọn ngưỡng, chạy thí nghiệm cuối trên train đầy đủ bằng `--brl_confuse_thr` và `--brl_pos_thr` (MVDet/MVDeTr/SHOT), hoặc `--model.brl_confuse_thr` và `--model.brl_pos_thr` (EarlyBird/TrackTacular). Mặc định `--val_ratio 0` và `--eval_split test` giữ cách chạy cũ. Với Lightning, hai tuỳ chọn tương ứng là `--data.init_args.val_ratio` và `--data.init_args.eval_split`.
+
 Khai báo một lần trong terminal (đứng ở `original/`) trước khi chạy các cụm bên dưới:
 
 ```bash

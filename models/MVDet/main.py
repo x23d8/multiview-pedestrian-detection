@@ -86,12 +86,13 @@ def main(args):
         raise ValueError('--use_pseudo_labels requires --pseudo_cache')
     train_set = frameDataset(base, train=True, transform=train_trans, grid_reduce=4, drop_ratio=args.drop_ratio,
                              drop_mode=args.drop_mode,
+                             val_ratio=args.val_ratio,
                              pseudo_cache=args.pseudo_cache if args.use_pseudo_labels else None,
                              pseudo_conf_threshold=args.pseudo_conf_threshold,
                              pseudo_sigma_m=args.pseudo_sigma_m,
                              pseudo_suppress_radius_m=args.pseudo_suppress_radius_m)
     test_set = frameDataset(base, train=False, transform=train_trans, grid_reduce=4, drop_ratio=args.drop_ratio,
-                           drop_mode=args.drop_mode)
+                           drop_mode=args.drop_mode, val_ratio=args.val_ratio, split=args.eval_split)
 
     train_loader = torch.utils.data.DataLoader(train_set, batch_size=args.batch_size, shuffle=True,
                                                num_workers=args.num_workers, pin_memory=True)
@@ -212,6 +213,10 @@ if __name__ == '__main__':
                              'Fewer channels shrink the model (map_classifier holds most weights), e.g. 256 or 128')
     parser.add_argument('-d', '--dataset', type=str, default='wildtrack', choices=['wildtrack', 'multiviewx', 'wavetrack'])
     parser.add_argument('--data_path', type=str, default=None, help='Dataset root')
+    parser.add_argument('--val_ratio', type=float, default=0.0,
+                        help='fraction of the original training split reserved for validation')
+    parser.add_argument('--eval_split', choices=['val', 'test'], default='test',
+                        help='split used for evaluation after each epoch (val requires --val_ratio > 0)')
     parser.add_argument('-j', '--num_workers', type=int, default=4)
     parser.add_argument('-b', '--batch_size', type=int, default=1, metavar='N',
                         help='input batch size for training (default: 1)')
